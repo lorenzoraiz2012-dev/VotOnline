@@ -1,0 +1,22 @@
+:root{--bg:#f4f6fa;--card:#fff;--ink:#14213d;--mut:#5b6678;--line:#d5dbe6;--acc:#1f4fd8;--acc2:#e8eeff;--ok:#157a4a;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1424;--card:#172038;--ink:#eef1f8;--mut:#9aa6bd;--line:#2a3555;--acc:#7da2ff;--acc2:#1e2a4d;--ok:#5ad196;--bad:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px 16px 48px}
+h1{font:700 1.7rem/1.2 Georgia,serif;margin:20px 0 4px}h2{font:700 1.15rem Georgia,serif;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+input,select,button{font:inherit;color:inherit}
+input[type=text],input[type=email],input[type=password],input[type=datetime-local]{width:100%;padding:11px;margin:4px 0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+button{padding:10px 16px;border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:8px;cursor:pointer;font-weight:600}
+@media(prefers-color-scheme:dark){button{color:#0e1424}}
+button.s{background:transparent;color:var(--acc)}button.r{border-color:var(--bad);background:transparent;color:var(--bad)}
+button.sm{padding:5px 10px;font-size:.85rem}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.mut{color:var(--mut);font-size:.9rem}.err{color:var(--bad);min-height:1.4em}.hide{display:none!important}
+.row2{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:6px 0}
+.tag{font-size:.8rem;padding:2px 9px;border-radius:99px;background:var(--acc2);color:var(--acc)}.tag.ok{color:var(--ok)}
+.opt{display:flex;gap:12px;align-items:center;padding:13px;margin:8px 0;border:2px solid var(--line);border-radius:10px;cursor:pointer}
+.opt:has(input:checked){border-color:var(--acc);background:var(--acc2)}.opt input{width:20px;height:20px;accent-color:var(--acc)}
+.notice{padding:10px 12px;border-left:4px solid var(--acc);background:var(--acc2);border-radius:6px;margin:10px 0;font-size:.92rem}
+.lbl{display:flex;justify-content:space-between;gap:8px}.bar{height:12px;background:var(--acc2);border-radius:6px;margin:3px 0 10px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.qr svg{width:170px;height:170px;background:#fff;padding:8px;border-radius:8px}
+label.c{display:flex;gap:8px;align-items:center;margin:8px 0}

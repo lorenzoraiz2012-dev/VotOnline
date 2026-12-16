@@ -1,0 +1,87 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voti di classe</title><link rel="stylesheet" href="style.css"></head><body><main>
+<h1>Voti di classe</h1>
+<section id="auth" class="card hide">
+ <h2 id="atitle">Accedi</h2>
+ <form id="f" autocomplete="on">
+  <div id="reg" class="hide">
+   <label>Nome<input type="text" id="nome" autocomplete="given-name" maxlength="40"></label>
+   <label>Cognome<input type="text" id="cognome" autocomplete="family-name" maxlength="40"></label>
+   <label>Codice classe<input type="text" id="codice" autocomplete="off" maxlength="20"></label>
+  </div>
+  <label>Email<input type="email" id="email" name="email" autocomplete="username" required></label>
+  <label>Password<input type="password" id="pw" name="password" autocomplete="current-password" required minlength="6"></label>
+  <div class="err" id="err"></div>
+  <button id="go">Accedi</button> <button type="button" class="s" id="sw">Prima volta? Registrati</button>
+ </form>
+</section>
+<section id="wait" class="card hide"><h2 id="wt"></h2><p class="mut" id="wp"></p><button class="s" id="out1">Esci</button></section>
+<section id="app" class="hide">
+ <div class="row2"><span class="mut" id="ciao"></span><button class="s sm" id="out2">Esci</button></div>
+ <div id="list"></div>
+ <div id="det" class="hide"></div>
+</section>
+<p class="mut" style="text-align:center;margin-top:40px;font-size:.75rem"><a href="#" id="ar" style="color:inherit">Area riservata</a></p>
+<form id="arf" class="card hide"><label>Codice area riservata<input type="password" id="arc" autocomplete="off"></label><div class="err" id="are"></div><button>Entra</button></form>
+</main>
+<script type="module">
+import {auth,db,$,esc,opts,bars,errMsg,now,sha,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,deleteUser,signOut,ref,onValue,get,set,update,increment} from "./common.js";
+$("#ar").onclick=e=>{e.preventDefault();$("#arf").classList.toggle("hide")};
+$("#arf").onsubmit=async e=>{e.preventDefault();try{const h=(await get(ref(db,"pubblico/hashGestore"))).val();if(h&&h!==await sha($("#arc").value.trim())){$("#are").textContent="Codice errato.";return}sessionStorage.setItem("ar","1");location.href="admin.html"}catch{$("#are").textContent="Errore, riprova."}};
+let isReg=false,me=null,uid=null,polls={},voted={},unsubs=[],cur=new URLSearchParams(location.search).get("v");
+const show=id=>["auth","wait","app"].forEach(x=>$("#"+x).classList.toggle("hide",x!==id));
+$("#sw").onclick=()=>{isReg=!isReg;$("#reg").classList.toggle("hide",!isReg);$("#atitle").textContent=isReg?"Registrati":"Accedi";$("#go").textContent=isReg?"Crea account":"Accedi";$("#sw").textContent=isReg?"Ho già un account":"Prima volta? Registrati";$("#pw").autocomplete=isReg?"new-password":"current-password";$("#err").textContent=""};
+$("#f").onsubmit=async e=>{e.preventDefault();$("#err").textContent="";const em=$("#email").value.trim(),pw=$("#pw").value;
+ try{
+  if(!isReg){await signInWithEmailAndPassword(auth,em,pw);return}
+  const nome=$("#nome").value.trim(),cognome=$("#cognome").value.trim(),codice=$("#codice").value.trim();
+  if(!nome||!cognome||!codice){$("#err").textContent="Compila nome, cognome e codice classe.";return}
+  const c=await createUserWithEmailAndPassword(auth,em,pw);
+  try{await set(ref(db,"utenti/"+c.user.uid),{nome,cognome,codice,approvato:false})}
+  catch(x){await deleteUser(c.user);$("#err").textContent="Codice classe errato.";}
+ }catch(x){$("#err").textContent=errMsg(x)}};
+$("#out1").onclick=$("#out2").onclick=()=>signOut(auth);
+const clear=()=>{unsubs.forEach(u=>u());unsubs=[]};
+onAuthStateChanged(auth,u=>{clear();if(!u){show("auth");return}
+ uid=u.uid;
+ unsubs.push(onValue(ref(db,"utenti/"+uid),s=>{me=s.val();
+  if(!me){show("wait");$("#wt").textContent="Profilo non trovato";$("#wp").textContent="Completamento della registrazione… Se resta così, esci e registrati con il codice classe.";return}
+  if(!me.approvato){show("wait");$("#wt").textContent="In attesa di approvazione";$("#wp").textContent="Il rappresentante deve approvare la tua iscrizione. Questa pagina si aggiorna da sola.";return}
+  show("app");$("#ciao").textContent="Ciao "+me.nome+"!";startPolls();
+ }));
+});
+let pollsUnsub=null,tm=null;const open=p=>p.stato==="aperta"&&!(p.scade&&p.scade<=now());const fmt=t=>new Date(t).toLocaleString("it-IT",{dateStyle:"short",timeStyle:"short"});
+function startPolls(){if(pollsUnsub)return;
+ pollsUnsub=onValue(ref(db,"sondaggi"),async s=>{polls=s.val()||{};
+  await Promise.all(Object.keys(polls).map(async id=>{voted[id]=(await get(ref(db,`votanti/${id}/${uid}`)).catch(()=>null))?.exists()||false}));
+  render()});unsubs.push(()=>{pollsUnsub&&pollsUnsub();pollsUnsub=null})}
+function render(){clearTimeout(tm);const nx=Math.min(...Object.values(polls).filter(open).map(p=>p.scade||Infinity));if(isFinite(nx))tm=setTimeout(render,nx-now()+1500);
+ if(cur&&polls[cur]){$("#list").classList.add("hide");return detail(cur)}
+ $("#det").classList.add("hide");$("#list").classList.remove("hide");
+ const ids=Object.keys(polls).sort((a,b)=>polls[b].creato-polls[a].creato),row=id=>{const p=polls[id];
+  return `<div class="card"><div class="row2"><b>${esc(p.titolo)}</b><span class="tag">${open(p)?"in corso":"conclusa"}</span></div>
+  <div class="row2"><span class="mut">${p.modalita==="anonima"?"Voto anonimo":"Voto nominale"}${voted[id]?" · hai votato":""}${open(p)&&p.scade?" · chiude "+fmt(p.scade):""}</span>
+  <button class="sm ${open(p)&&!voted[id]?"":"s"}" data-id="${id}">${open(p)&&!voted[id]?"Vota":"Risultati"}</button></div></div>`};
+ const a=ids.filter(i=>open(polls[i])),c=ids.filter(i=>!open(polls[i]));
+ $("#list").innerHTML=(a.length?"<h2>In corso</h2>"+a.map(row).join(""):'<p class="mut">Nessuna votazione in corso.</p>')+(c.length?"<h2>Concluse</h2>"+c.map(row).join(""):"");
+ $("#list").querySelectorAll("button[data-id]").forEach(b=>b.onclick=()=>{cur=b.dataset.id;history.replaceState(null,"","?v="+cur);render()})}
+let resUnsub=null;
+function detail(id){const p=polls[id],d=$("#det");d.classList.remove("hide");
+ const back=`<button class="s sm" id="bk">‹ Tutte le votazioni</button>`;
+ if(resUnsub){resUnsub();resUnsub=null}
+ if(open(p)&&!voted[id]){
+  d.innerHTML=`${back}<div class="card"><h2>${esc(p.titolo)}</h2>
+  <div class="notice">${p.modalita==="anonima"?"<b>Voto anonimo.</b> Il gestore saprà che hai votato, ma non cosa hai scelto.":"<b>Voto nominale.</b> Il gestore vedrà il tuo nome e la tua scelta. Gli altri compagni vedranno solo i totali."}</div>
+  ${opts(p).map((o,i)=>`<label class="opt"><input type="radio" name="o" value="${i}"><span>${esc(o)}</span></label>`).join("")}
+  ${p.scade?`<div class="mut">Si chiude il ${fmt(p.scade)}</div>`:""}<div class="err" id="e2"></div><button id="vt">Conferma il voto</button></div>`;
+  $("#vt").onclick=async()=>{const k=document.querySelector("input[name=o]:checked")?.value;if(k==null){$("#e2").textContent="Scegli un'opzione.";return}
+   const u={};u[`votanti/${id}/${uid}`]=true;u[`risultati/${id}/totale`]=increment(1);u[`risultati/${id}/conteggi/${k}`]=increment(1);
+   if(p.modalita==="nominale")u[`schede/${id}/${uid}`]={nome:me.nome,cognome:me.cognome,scelta:String(k)};
+   $("#vt").disabled=true;
+   try{await update(ref(db),u);voted[id]=true;render()}catch(x){$("#vt").disabled=false;$("#e2").textContent="Voto non registrato: "+(x.code==="PERMISSION_DENIED"?"votazione chiusa o già votata.":x.message)}};
+ }else{
+  d.innerHTML=`${back}<div class="card"><div class="row2"><h2>${esc(p.titolo)}</h2><span class="tag">${open(p)?"in corso":"conclusa"}</span></div>
+  ${voted[id]?'<div class="notice ok">Il tuo voto è stato registrato.</div>':""}<div id="rs" class="mut">Caricamento…</div></div>`;
+  resUnsub=onValue(ref(db,"risultati/"+id),s=>{$("#rs").innerHTML=bars(p,s.val())},()=>{$("#rs").textContent="I risultati saranno visibili a votazione conclusa."})}
+ $("#bk").onclick=()=>{cur=null;history.replaceState(null,"",location.pathname);render()}}
+</script></body></html>

@@ -1,0 +1,83 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gestore – Voti di classe</title><link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script></head><body><main>
+<h1>Area gestore</h1>
+<section id="auth" class="card hide"><h2>Accedi</h2>
+ <form id="f"><label>Email<input type="email" id="email" autocomplete="username" required></label>
+ <label>Password<input type="password" id="pw" autocomplete="current-password" required minlength="6"></label>
+ <div class="err" id="err"></div><button>Accedi</button> <button type="button" class="s" id="mk">Crea account gestore</button></form></section>
+<section id="no" class="card hide"><h2>Account non abilitato</h2>
+ <p>Questo account non è ancora gestore. <b>Secondo rappresentante:</b> chiedi l'accesso e l'altro gestore ti approverà dalla sua pagina.</p><button id="rq">Chiedi accesso come gestore</button><p class="err" id="rm"></p><p class="mut">Solo per il primo gestore: copia questo UID e incollalo nelle regole al posto di <code>UID_DEL_GESTORE</code> (tutte le occorrenze), poi Pubblica e ricarica.</p>
+ <input type="text" id="uid" readonly onclick="this.select()"><button class="s" id="out0">Esci</button></section>
+<section id="app" class="hide">
+ <div class="row2"><span class="mut">Gestore</span><button class="s sm" id="out">Esci</button></div>
+ <div class="card"><h2>Codice classe</h2><p class="mut">I compagni lo inseriscono una sola volta, alla registrazione.</p>
+  <input type="text" id="cod" maxlength="20" placeholder="Almeno 4 caratteri"><div class="row2"><button id="sc">Salva codice</button><button class="s" id="gc">Genera casuale</button></div><div class="err" id="ec"></div></div>
+ <div class="card"><h2>Codice area riservata</h2><p class="mut">Chiesto a chi usa il link "Area riservata". È un deterrente per i curiosi, non una sicurezza: quella vera è l'account gestore.</p><input type="text" id="car" maxlength="30" placeholder="Almeno 4 caratteri"><div class="row2"><button id="sa">Salva codice</button><button class="s" id="ra">Rimuovi codice</button></div><div class="err" id="ea"></div></div>
+ <div class="card"><h2>Nuova votazione</h2>
+  <input type="text" id="dom" maxlength="100" placeholder="Domanda (es. Gita a Verona o Venezia?)">
+  <div id="ops"></div>
+  <div class="row2"><button class="s sm" id="ao">+ Opzione</button><button class="s sm" id="syn">Sì / No / Astenuto</button></div>
+  <label class="c"><input type="radio" name="m" value="anonima" checked>Anonima: nessuno vede chi ha scelto cosa</label>
+  <label class="c"><input type="radio" name="m" value="nominale">Nominale: solo tu vedi nome e scelta</label>
+  <label class="mut">Chiusura automatica (facoltativa)<input type="datetime-local" id="sca"></label>
+  <label class="c"><input type="checkbox" id="live" checked>Risultati in tempo reale per la classe</label>
+  <div class="err" id="en"></div><button id="cr">Crea votazione</button></div>
+ <h2>Votazioni</h2><div id="polls"></div>
+ <h2>Iscritti</h2><div id="users" class="card"></div>
+ <h2>Gestori</h2><div id="gest" class="card"></div><p class="mut">Il primo gestore (quello nelle regole) ha sempre accesso. Il secondo rappresentante crea un account da questa pagina e chiede l'accesso.</p>
+</section></main>
+<script type="module">
+import {auth,db,$,esc,opts,bars,errMsg,now,sha,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,ref,onValue,get,set,update,remove,push} from "./common.js";
+(async()=>{if(sessionStorage.getItem("ar"))return;try{if((await get(ref(db,"pubblico/hashGestore"))).exists())location.replace("index.html")}catch{}})();
+let gest={},rich={},polls={},res={},schede={},users={},link=new Set(),att=new Set();
+const show=id=>["auth","no","app"].forEach(x=>$("#"+x).classList.toggle("hide",x!==id));
+const login=async(mk)=>{$("#err").textContent="";try{const a=$("#email").value.trim(),b=$("#pw").value;await(mk?createUserWithEmailAndPassword:signInWithEmailAndPassword)(auth,a,b)}catch(x){$("#err").textContent=errMsg(x)}};
+$("#f").onsubmit=e=>{e.preventDefault();login(false)};$("#mk").onclick=()=>login(true);
+$("#out").onclick=$("#out0").onclick=()=>signOut(auth);
+onAuthStateChanged(auth,async u=>{if(!u)return show("auth");
+ try{const s=await get(ref(db,"config/codice"));$("#cod").value=s.val()||"";show("app");start()}
+ catch{$("#uid").value=u.uid;show("no")}});
+$("#rq").onclick=async()=>{const u=auth.currentUser;try{await set(ref(db,"richiesteGestore/"+u.uid),u.email);$("#rm").textContent="Richiesta inviata: l'altro gestore deve approvarla. Poi ricarica la pagina."}catch{$("#rm").textContent="Richiesta già inviata: attendi l'approvazione dell'altro gestore."}};
+$("#sa").onclick=async()=>{const v=$("#car").value.trim();if(v.length<4){$("#ea").textContent="Servono almeno 4 caratteri.";return}try{await set(ref(db,"pubblico/hashGestore"),await sha(v));sessionStorage.setItem("ar","1");$("#car").value="";$("#ea").textContent="Codice salvato."}catch(x){$("#ea").textContent="Errore: "+x.message}};
+$("#ra").onclick=()=>remove(ref(db,"pubblico/hashGestore")).then(()=>{$("#ea").textContent="Codice rimosso."});
+let started=false;
+function start(){if(started)return;started=true;
+ onValue(ref(db,"utenti"),s=>{users=s.val()||{};drawUsers();draw()});
+ onValue(ref(db,"gestori"),s=>{gest=s.val()||{};drawG()});onValue(ref(db,"richiesteGestore"),s=>{rich=s.val()||{};drawG()});
+ onValue(ref(db,"schede"),s=>{schede=s.val()||{};draw()});
+ onValue(ref(db,"sondaggi"),s=>{polls=s.val()||{};Object.keys(polls).forEach(id=>{if(att.has(id))return;att.add(id);onValue(ref(db,"risultati/"+id),r=>{res[id]=r.val();draw()})});draw()})}
+$("#gc").onclick=()=>{$("#cod").value=Math.random().toString(36).slice(2,7).toUpperCase()};
+$("#sc").onclick=async()=>{try{await set(ref(db,"config/codice"),$("#cod").value.trim());$("#ec").textContent="Codice salvato."}catch{$("#ec").textContent="Il codice deve avere da 4 a 20 caratteri."}};
+const addOp=(v="")=>{if($("#ops").children.length>=10)return;const i=document.createElement("input");i.type="text";i.maxLength=100;i.placeholder="Opzione";i.value=v;$("#ops").append(i)};
+const reset=()=>{$("#ops").innerHTML="";addOp();addOp()};reset();
+$("#ao").onclick=()=>addOp();
+$("#syn").onclick=()=>{$("#ops").innerHTML="";["Sì","No","Astenuto"].forEach(addOp)};
+$("#cr").onclick=async()=>{const q=$("#dom").value.trim(),o=[...$("#ops").children].map(i=>i.value.trim()).filter(Boolean);
+ if(!q||o.length<2){$("#en").textContent="Scrivi la domanda e almeno 2 opzioni.";return}
+ const sc=$("#sca").value?new Date($("#sca").value).getTime():null;if(sc&&sc<=now()){$("#en").textContent="L'orario di chiusura deve essere futuro.";return}$("#en").textContent="";const id=push(ref(db,"sondaggi")).key,c={};for(let i=0;i<10;i++)c[i]=0;
+ try{await set(ref(db,"sondaggi/"+id),{titolo:q,domanda:q,opzioni:o,modalita:document.querySelector("input[name=m]:checked").value,stato:"aperta",risultatiLive:$("#live").checked,creato:Date.now(),...(sc?{scade:sc}:{})});
+  await set(ref(db,"risultati/"+id),{totale:0,conteggi:c});link.add(id);$("#dom").value="";$("#sca").value="";reset()}catch(x){$("#en").textContent="Errore: "+x.message}};
+function drawG(){const g=Object.entries(gest),r=Object.entries(rich),me=auth.currentUser?.uid;
+ $("#gest").innerHTML=r.map(([id,e])=>`<div class="row2"><span>${esc(e)} <span class="tag">richiede accesso</span></span><span><button class="sm" data-ga="${id}">Approva</button> <button class="sm r" data-gr="${id}">Rifiuta</button></span></div>`).join("")+g.map(([id,e])=>`<div class="row2"><span>${esc(e)}${id===me?" (tu)":""}</span>${id===me?"":`<button class="sm r" data-gd="${id}">Rimuovi</button>`}</div>`).join("")||'<span class="mut">Nessun altro gestore.</span>';
+ $("#gest").querySelectorAll("[data-ga]").forEach(b=>b.onclick=()=>update(ref(db),{[`gestori/${b.dataset.ga}`]:rich[b.dataset.ga],[`richiesteGestore/${b.dataset.ga}`]:null}));
+ $("#gest").querySelectorAll("[data-gr]").forEach(b=>b.onclick=()=>remove(ref(db,"richiesteGestore/"+b.dataset.gr)));
+ $("#gest").querySelectorAll("[data-gd]").forEach(b=>b.onclick=()=>confirm("Togliere l'accesso a questo gestore?")&&remove(ref(db,"gestori/"+b.dataset.gd)))}
+function drawUsers(){const e=Object.entries(users),p=e.filter(([,u])=>!u.approvato);
+ $("#users").innerHTML=(p.length?`<button class="sm" id="aa">Approva tutti (${p.length})</button>`:"")+(e.map(([id,u])=>`<div class="row2"><span>${esc(u.cognome)} ${esc(u.nome)} ${u.approvato?"":'<span class="tag">da approvare</span>'}</span><span>${u.approvato?"":`<button class="sm" data-a="${id}">Approva</button> `}<button class="sm r" data-r="${id}">Rimuovi</button></span></div>`).join("")||'<span class="mut">Nessun iscritto.</span>');
+ $("#aa")&&($("#aa").onclick=()=>{const u={};p.forEach(([id])=>u[`utenti/${id}/approvato`]=true);update(ref(db),u)});
+ $("#users").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>set(ref(db,`utenti/${b.dataset.a}/approvato`),true));
+ $("#users").querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>confirm("Rimuovere questo iscritto?")&&remove(ref(db,"utenti/"+b.dataset.r)))}
+const ended=p=>p.stato!=="aperta"||(p.scade&&p.scade<=now());const fmt=t=>new Date(t).toLocaleString("it-IT",{dateStyle:"short",timeStyle:"short"});
+function draw(){const ids=Object.keys(polls).sort((a,b)=>polls[b].creato-polls[a].creato),n=Object.values(users).filter(u=>u.approvato).length;
+ $("#polls").innerHTML=ids.map(id=>{const p=polls[id],r=res[id],o=opts(p),sc=Object.values(schede[id]||{});
+  return `<div class="card"><div class="row2"><b>${esc(p.titolo)}</b><span class="tag">${ended(p)?"chiusa":"aperta"}</span></div>
+  <div class="mut">${p.modalita==="anonima"?"Anonima":"Nominale"}${p.scade?(ended(p)?" · scaduta il ":" · chiude il ")+fmt(p.scade):""} · hanno votato ${r?.totale||0} su ${n}</div>${bars(p,r)}
+  ${sc.length?"<details><summary>Chi ha votato cosa</summary>"+sc.sort((a,b)=>a.cognome.localeCompare(b.cognome)).map(s=>`<div>${esc(s.cognome)} ${esc(s.nome)}: <b>${esc(o[s.scelta])}</b></div>`).join("")+"</details>":""}
+  <div class="row2"><button class="sm ${ended(p)?"s":""}" data-t="${id}">${ended(p)?"Riapri":"Chiudi votazione"}</button><button class="sm s" data-l="${id}">Link e QR</button></div>
+  ${link.has(id)?`<div class="qr" id="q${id}"></div><input type="text" readonly onclick="this.select()" value="${new URL("index.html?v="+id,location.href).href}">`:""}</div>`}).join("")||'<p class="mut">Nessuna votazione ancora.</p>';
+ $("#polls").querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{const p=polls[b.dataset.t];update(ref(db,"sondaggi/"+b.dataset.t),ended(p)?{stato:"aperta",scade:null}:{stato:"chiusa"})});
+ $("#polls").querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{const i=b.dataset.l;link.has(i)?link.delete(i):link.add(i);draw()});
+ link.forEach(id=>{const e=document.getElementById("q"+id);if(e&&window.qrcode){const q=qrcode(0,"M");q.addData(new URL("index.html?v="+id,location.href).href);q.make();e.innerHTML=q.createSvgTag(4)}})}
+setInterval(()=>started&&draw(),20000);
+</script></body></html>
